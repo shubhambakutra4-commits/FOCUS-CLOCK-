@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--c:#2563eb;--l:#dbeafe}
+body{margin:0;padding:20px;background:#fff;color:#111827;font-family:sans-serif;text-align:center}
+h1{font-size:22px;text-align:left;margin:0 0 16px}
+button,input{font:inherit;border:0;border-radius:18px;padding:12px 18px;margin:4px;background:var(--l);color:#111827}
+.main{background:var(--c);color:#fff;font-weight:bold;min-width:130px}
+input{width:56px;text-align:center}
+.ring{background:var(--l);border-radius:24px;min-height:180px;margin:0 0 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.big{font-size:48px;font-variant-numeric:tabular-nums}
+.sub{margin-top:6px}
+.row{display:flex;justify-content:space-between;gap:12px;background:var(--l);padding:14px;border-radius:16px;margin:8px 0;text-align:left}
+nav{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px}
+nav button{margin:0;height:84px;padding:4px;color:#fff;font-size:14px;border:4px solid transparent}
+nav button:nth-child(1){background:#2563eb}
+nav button:nth-child(2){background:#ea580c}
+nav button:nth-child(3){background:#059669}
+nav button:nth-child(4){background:#7c3aed}
+nav button.on{border-color:#111827}
+nav.full button{height:36vh;font-size:18px}
+nav .home{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:72px;height:72px;border-radius:50%;background:#111827;border:6px solid #fff}
+nav svg{display:block;margin:0 auto 4px;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body>
+<h1 id="title">Home</h1>
+<section id="p0"><div class="ring" id="cring"><div class="big" id="now"></div><div class="sub" id="date"></div></div></section>
+<section id="p1" hidden>
+<div class="ring" id="tring"><div class="big" id="clock"></div></div>
+<div><input id="h" type="number" min="0" placeholder="Hr"><input id="m" type="number" min="0" placeholder="Min"><input id="s" type="number" min="0" placeholder="Sec"></div>
+<div><button onclick="quick(1)">1m</button><button onclick="quick(5)">5m</button><button onclick="quick(10)">10m</button><button onclick="quick(25)">25m</button></div>
+<div><button class="main" id="go" onclick="toggle()">Start</button><button onclick="reset()">Reset</button></div>
+</section>
+<section id="p2" hidden>
+<div class="ring"><div class="big" id="sw"></div></div>
+<button class="main" id="swgo" onclick="swToggle()">Start</button><button onclick="lap()">Lap</button><button onclick="swReset()">Reset</button>
+<div id="laps"></div>
+</section>
+<section id="p3" hidden></section>
+<nav></nav>
+<script>
+const $=id=>document.getElementById(id),names=['Clock','Timer','Stopwatch','Screen Time'];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let st=load('timer',{end:0,left:0,total:0}),w=load('watch',{from:0,done:0,laps:[]}),page=0;
+const two=v=>String(Math.floor(v)).padStart(2,'0');
+const hms=t=>[t/3600,t%3600/60,t%60].map(two).join(':');
+const add=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.appendChild(e);return e};
+const row=(a,b,parent)=>{const r=add('div','',parent);r.className='row';add('span',a,r);add('b',b,r)};
+const icons=['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3','M6 3h12M6 21h12M7 3c0 5 10 13 10 18M17 3c0 5-10 13-10 18','M12 6a8 8 0 1 0 0 16a8 8 0 1 0 0-16M9 2h6M12 14l3-3','M4 20h16M7 20v-7M12 20V5M17 20v-10'];
+names.forEach((n,i)=>{const b=add('button','',document.querySelector('nav'));b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+n;b.onclick=()=>tab(i)});
+function tab(i){page=i;const nav=document.querySelector('nav');
+  document.querySelectorAll('section').forEach((s,j)=>s.hidden=j!==i);
+  nav.querySelectorAll('button:not(.home)').forEach((b,j)=>b.className=j===i?'on':'');
+  nav.className=i<0?'full':'';$('title').textContent=i<0?'Home':names[i];
+  document.documentElement.style.setProperty('--c',['#2563eb','#ea580c','#059669','#7c3aed'][i]||'#111827');
+  document.documentElement.style.setProperty('--l',['#dbeafe','#ffedd5','#d1fae5','#ede9fe'][i]||'#f3f4f6');
+  if(i===3)usage()}
+const hb=add('button','',document.querySelector('nav'));hb.className='home';hb.setAttribute('aria-label','Home');
+hb.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>';hb.onclick=()=>tab(-1);
+function run(ms,total){st={end:Date.now()+ms,left:0,total:total};Android.start(String(st.end));put('timer',st);draw()}
+function quick(m){Android.cancel();run(m*60000,m*60000)}
+function toggle(){
+  if(st.end){st={end:0,left:Math.max(0,st.end-Date.now()),total:st.total};Android.cancel();put('timer',st);draw();return}
+  const ms=st.left||(+$('h').value*3600+ +$('m').value*60+ +$('s').value)*1000;
+  if(ms>0){Android.stopRing();run(ms,st.left?st.total:ms)}
+}
+function reset(){Android.cancel();st={end:0,left:0,total:0};put('timer',st);draw()}
+const elapsed=()=>w.done+(w.from?Date.now()-w.from:0);
+const swf=ms=>hms(Math.floor(ms/1000))+'.'+Math.floor(ms%1000/100);
+function swToggle(){w.from?(w.done=elapsed(),w.from=0):w.from=Date.now();put('watch',w);draw()}
+function lap(){if(w.from){w.laps.unshift(elapsed());put('watch',w);laps()}}
+function swReset(){w={from:0,done:0,laps:[]};put('watch',w);laps();draw()}
+function laps(){$('laps').textContent='';w.laps.forEach((t,i)=>row('Lap '+(w.laps.length-i),swf(t),$('laps')))}
+function draw(){
+  const d=new Date();
+  $('now').textContent=[d.getHours(),d.getMinutes(),d.getSeconds()].map(two).join(':');
+  $('date').textContent=d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
+  $('cring').style.setProperty('--p',d.getSeconds()/60*100+'%');
+  if(st.end&&st.end<=Date.now()){st={end:0,left:0,total:0};put('timer',st)}
+  const left=st.end?st.end-Date.now():st.left;
+  $('clock').textContent=hms(Math.ceil(left/1000));
+  $('tring').style.setProperty('--p',(st.total?left/st.total*100:100)+'%');
+  $('go').textContent=st.end?'Pause':st.left?'Resume':'Start';
+  $('sw').textContent=swf(elapsed());$('swgo').textContent=w.from?'Pause':'Start';
+}
+function usage(){
+  const box=$('p3'),d=JSON.parse(Android.usage());box.textContent='';
+  if(!d.ok){add('p','Turn on Usage Access to see your screen time.',box);add('button','Allow access',box).onclick=()=>Android.askUsage();return}
+  const time=ms=>{const m=Math.floor(ms/60000);return m<60?m+'m':Math.floor(m/60)+'h '+m%60+'m'};
+  add('h2','Today: '+time(d.apps.reduce((a,x)=>a+x.ms,0)),box);
+  d.apps.filter(x=>x.ms>=60000).forEach(x=>row(x.n,time(x.ms),box));
+}
+tab(-1);laps();draw();setInterval(draw,100);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&page===3)usage()});
+</script></body></html>
